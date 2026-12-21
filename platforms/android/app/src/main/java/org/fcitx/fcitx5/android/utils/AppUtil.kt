@@ -1,0 +1,120 @@
+/*
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ * SPDX-FileCopyrightText: Copyright 2021-2025 Fcitx5 for Android Contributors
+ */
+package org.fcitx.fcitx5.android.utils
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.ui.main.ClipboardEditActivity
+import org.fcitx.fcitx5.android.ui.main.MainActivity
+import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
+import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupSpecs
+import kotlin.system.exitProcess
+
+object AppUtil {
+
+    fun appLabel(context: Context): String = runCatching {
+        context.applicationInfo.loadLabel(context.packageManager).toString()
+    }.getOrDefault(context.getString(R.string.app_name))
+
+    fun launchMain(context: Context) {
+        context.startActivity<MainActivity> {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+        }
+    }
+
+    private fun launchMainToDest(context: Context, route: SettingsRoute, preferenceKey: String? = null) {
+        context.startActivity<MainActivity> {
+            action = Intent.ACTION_RUN
+            putExtra(MainActivity.EXTRA_SETTINGS_ROUTE, route)
+            preferenceKey?.let { putExtra(MainActivity.EXTRA_SETTINGS_PREFERENCE, it) }
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+        }
+    }
+
+    fun launchMainToRoute(context: Context, route: SettingsRoute) =
+        launchMainToDest(context, route)
+
+    fun launchMainToKeyboard(context: Context) =
+        launchMainToDest(context, SettingsRoute.VirtualKeyboard)
+
+    fun launchMainToThemeList(context: Context) =
+        launchMainToDest(context, SettingsRoute.Theme)
+
+    fun launchMainToKeyboardFonts(context: Context) =
+        launchMainToDest(context, SettingsRoute.Theme,
+            org.fcitx.fcitx5.android.ui.main.settings.theme.KeyboardFontSettings.FIRST_KEY)
+
+    fun launchMainToInputMethodConfig(context: Context, uniqueName: String, displayName: String) =
+        launchMainToDest(context, if (uniqueName == "rime") SettingsRoute.SettingsGroup(SettingsGroupSpecs.ID_INPUT)
+            else SettingsRoute.InputMethodConfig(displayName, uniqueName))
+
+    fun launchMainToAddonMultiSelect(
+        context: Context,
+        title: String,
+        addon: String,
+        path: String,
+        option: String,
+        min: Int = 0
+    ) = launchMainToDest(
+        context,
+        SettingsRoute.MultiSelect(
+            title = title,
+            addon = addon,
+            path = path,
+            option = option,
+            min = min
+        )
+    )
+
+    fun launchClipboardEdit(context: Context, id: Int, lastEntry: Boolean = false) {
+        context.startActivity<ClipboardEditActivity> {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(ClipboardEditActivity.ENTRY_ID, id)
+            putExtra(ClipboardEditActivity.LAST_ENTRY, lastEntry)
+        }
+    }
+
+    fun exit() {
+        exitProcess(0)
+    }
+
+    private const val RESTART_CHANNEL_ID = "app-restart"
+
+    private const val RESTART_NOTIFY_ID = 0xdead
+
+    private fun createRestartNotificationChannel(ctx: Context) {
+        val channel = NotificationChannel(
+            RESTART_CHANNEL_ID,
+            ctx.getText(R.string.restart_channel),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply { description = RESTART_CHANNEL_ID }
+        ctx.notificationManager.createNotificationChannel(channel)
+    }
+
+    fun showRestartNotification(ctx: Context) {
+        createRestartNotificationChannel(ctx)
+        NotificationCompat.Builder(ctx, RESTART_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_baseline_sync_24)
+            .setContentTitle(appLabel(ctx))
+            .setContentText(ctx.getText(R.string.restart_notify_msg))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    ctx,
+                    0,
+                    Intent(ctx, MainActivity::class.java),
+                    PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+            .setAutoCancel(true)
+            .build()
+            .let { ctx.notificationManager.notify(RESTART_NOTIFY_ID, it) }
+    }
+}

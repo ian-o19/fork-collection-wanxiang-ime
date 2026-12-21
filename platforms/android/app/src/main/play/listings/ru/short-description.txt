@@ -1,0 +1,1 @@
+Клавиатура Android на librime-evo с импортом схем Rime.

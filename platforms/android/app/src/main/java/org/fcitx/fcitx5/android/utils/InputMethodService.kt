@@ -1,0 +1,15 @@
+/*
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ * SPDX-FileCopyrightText: Copyright 2024 Fcitx5 for Android Contributors
+ */
+
+@file:Suppress("DEPRECATION")
+
+package org.fcitx.fcitx5.android.utils
+
+import android.inputmethodservice.InputMethodService
+import android.view.inputmethod.InputMethodManager
+
+fun InputMethodService.forceShowSelf() {
+    requestShowSelf(InputMethodManager.SHOW_FORCED)
+}

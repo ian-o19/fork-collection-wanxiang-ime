@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<org.fcitx.fcitx5.android.ui.common.WrappingActionRow xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/settings_home_rime_actions"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom|end"
+    android:layout_marginEnd="16dp"
+    android:layout_marginBottom="20dp"
+    android:layoutDirection="ltr"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <!-- 次要操作：由当前主题生成浅色渐变、边缘高光和主题色图标。 -->
+    <LinearLayout
+        android:id="@+id/settings_rime_sync"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:minWidth="56dp"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:background="@android:color/transparent"
+        android:clickable="true"
+        android:focusable="true"
+        android:contentDescription="@string/settings_home_action_sync">
+
+        <FrameLayout
+            android:id="@+id/settings_rime_sync_circle"
+            android:layout_width="@dimen/settings_home_rime_action_diameter"
+            android:layout_height="@dimen/settings_home_rime_action_diameter"
+            android:background="@android:color/transparent"
+            android:foreground="@drawable/ripple_settings_home_action"
+            android:elevation="4dp"
+            android:clipToOutline="true"
+            android:duplicateParentState="true">
+
+            <ImageView
+                android:id="@+id/settings_rime_sync_icon"
+                android:layout_width="@dimen/settings_home_rime_action_icon_size"
+                android:layout_height="@dimen/settings_home_rime_action_icon_size"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_settings_home_sync_24"
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/settings_rime_sync_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/settings_home_action_sync"
+            android:textColor="?attr/colorPrimary"
+            android:textSize="13sp"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:duplicateParentState="true"
+            android:importantForAccessibility="no" />
+    </LinearLayout>
+
+    <!-- 主操作：使用主题主色渐变和叠层部署图标。 -->
+    <LinearLayout
+        android:id="@+id/settings_rime_redeploy"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:minWidth="56dp"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:background="@android:color/transparent"
+        android:clickable="true"
+        android:focusable="true"
+        android:contentDescription="@string/settings_home_action_deploy">
+
+        <FrameLayout
+            android:id="@+id/settings_rime_redeploy_circle"
+            android:layout_width="@dimen/settings_home_rime_action_diameter"
+            android:layout_height="@dimen/settings_home_rime_action_diameter"
+            android:background="@android:color/transparent"
+            android:foreground="@drawable/ripple_settings_home_action"
+            android:elevation="4dp"
+            android:clipToOutline="true"
+            android:duplicateParentState="true">
+
+            <ImageView
+                android:id="@+id/settings_rime_redeploy_icon"
+                android:layout_width="@dimen/settings_home_rime_action_icon_size"
+                android:layout_height="@dimen/settings_home_rime_action_icon_size"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_settings_home_deploy_24"
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/settings_rime_redeploy_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/settings_home_action_deploy"
+            android:textColor="?attr/colorPrimary"
+            android:textSize="13sp"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:duplicateParentState="true"
+            android:importantForAccessibility="no" />
+    </LinearLayout>
+
+</org.fcitx.fcitx5.android.ui.common.WrappingActionRow>
