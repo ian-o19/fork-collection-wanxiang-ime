@@ -1,0 +1,822 @@
+/*
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ * SPDX-FileCopyrightText: Copyright 2021-2026 Fcitx5 for Android Contributors
+ */
+package org.fcitx.fcitx5.android.input.picker
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.DrawableWrapper
+import android.graphics.drawable.StateListDrawable
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.annotation.ColorInt
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.core.FcitxKeyMapping
+import org.fcitx.fcitx5.android.core.KeySym
+import org.fcitx.fcitx5.android.data.RecentlyUsed
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.data.theme.IconThemeManager
+import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.input.AutoScaleTextView
+import org.fcitx.fcitx5.android.input.config.ButtonIconFile
+import org.fcitx.fcitx5.android.input.font.FontProviders
+import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView.GestureType
+import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView.OnGestureListener
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.SymAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyActionListener
+import org.fcitx.fcitx5.android.input.keyboard.KeyDef
+import org.fcitx.fcitx5.android.input.keyboard.ImageKeyView
+import org.fcitx.fcitx5.android.input.keyboard.KeyView
+import org.fcitx.fcitx5.android.input.keyboard.TextKeyView
+import org.fcitx.fcitx5.android.input.keyboard.borderedKeyBackgroundDrawable
+import org.fcitx.fcitx5.android.input.keyboard.insetRadiusDrawable
+import org.fcitx.fcitx5.android.input.keyboard.shadowedKeyBackgroundDrawable
+import org.fcitx.fcitx5.android.input.popup.PopupAction
+import org.fcitx.fcitx5.android.input.popup.PopupActionListener
+import org.fcitx.fcitx5.android.utils.alpha
+import org.fcitx.fcitx5.android.utils.rippleDrawable
+import splitties.dimensions.dp
+import splitties.views.dsl.core.Ui
+
+/**
+ * 符号 / 表情 / 颜文字面板，**面板独占整个键盘区域**：
+ * 面板按键是「点一下即时上屏」，不需要空格/回车那一整行，那行只会白白吃掉约 1/4 高度。
+ *
+ * 分组栏摆在哪由 [SymbolPanelStyle] 决定，两套风格共用同一份分组数据与交互：
+ *
+ * ```
+ * [SymbolPanelStyle.Sidebar]（默认，Foxy 式）
+ * ┌────────┬──────────────────────────────┐
+ * │ 分组栏  │  符号网格（可纵向滚动）        │
+ * │ (纵向)  │  每行 N 个                    │
+ * │  最近   │                              │
+ * │  ...   │                              │
+ * ├────────┤                              │
+ * │  ⌨  ⌫  │                              │
+ * └────────┴──────────────────────────────┘
+ *
+ * [SymbolPanelStyle.BottomBar]（Gboard 式）
+ * ┌──────────────────────────────────────────┐
+ * │  符号网格（可纵向滚动），每行 N 个           │
+ * ├────┬──────────────────────────────┬──────┤
+ * │ ⌨  │ 最近 标点 数学 …（可横向拖动）  │  ⌫   │
+ * └────┴──────────────────────────────┴──────┘
+ * ```
+ *
+ * 键盘级操作只有这两枚小键，与 Foxy 的 `ly.j` / `ly.k` 一一对应：
+ *
+ * - **⌨** 返回文字键盘（与 Foxy `gu.java` case 8 的 `k5("default")` 同义）；
+ * - **⌫** 退格删除，长按连续删除（与 Foxy case 15 的 `wz(j30.BACKSPACE, 0)` 同义）。
+ *
+ * **面板之间的切换不在这里**，而是和 Foxy 一样交由**布局按键**与**宏**配置：
+ * 布局编辑器里给 LayoutSwitchKey 选 Emoji / Kaomoji 目标，或在宏里用「切层」
+ * 动作指向这三个面板（见 `PickerWindow.Key.layerTargetNames`）。
+ *
+ * 「返回键盘」在工具栏最左侧还有第二个入口（见 `IdleUi.setBackToKeyboardMode`）：
+ * 主键盘工具栏原样保留、只换最左图标。
+ *
+ * 与 Foxy 的差异（均为有意为之）：
+ * - Foxy 的 `ly.c()` 一次性把整份 catalog（符号最多 4773 条）全部 `new` 成视图；
+ *   这里改用 [RecyclerView] 复用视图，避免上千个子 View 常驻内存。
+ * - 网格项复用本项目的 [TextKeyView]，因此自动继承主题圆角、边框、按压高亮与字体设置。
+ * - 保留长按弹出（emoji 肤色）能力，Foxy 面板没有该交互。
+ *
+ * 列数由 [columns] 决定：符号/表情为 6 列，颜文字为 1 列（条目很长，见 Foxy 的
+ * `multiLine` 语义）。
+ *
+ * 风格是**纯呈现层**：切换风格只重建视图结构（[applyStyle]），符号数据源、最近使用、
+ * 过滤策略、上屏与长按行为全部不变。设置改完后下次面板显示即生效，不需要重启输入法。
+ */
+@SuppressLint("ViewConstructor")
+class SymbolPanelUi(
+    override val ctx: Context,
+    private val theme: Theme,
+    private val catalogType: SymbolCatalogType,
+    private val columns: Int,
+    private val textSize: Float,
+    private val policy: PickerPolicy,
+    private val keyActionListener: KeyActionListener,
+    private val popupActionListener: PopupActionListener
+) : Ui {
+
+    private companion object {
+        /** [SymbolPanelStyle.Sidebar]：左栏宽度与行高，对齐 Foxy 的 `b(84)` 与 `b(40)`。 */
+        const val SIDEBAR_WIDTH_DP = 84
+        const val SIDEBAR_ITEM_HEIGHT_DP = 40
+        const val UTILITY_ROW_HEIGHT_DP = 40
+
+        /** [SymbolPanelStyle.BottomBar]：底栏高度、两端功能键宽度、分组标签最小宽度与内边距。 */
+        const val BOTTOM_BAR_HEIGHT_DP = 40
+        const val UTILITY_KEY_WIDTH_DP = 56
+        const val TAB_MIN_WIDTH_DP = 48
+        const val TAB_PADDING_H_DP = 12
+
+        const val GRID_ITEM_HEIGHT_DP = 40
+        const val SYMBOL_ITEM = 0
+        const val RECENT_SYMBOL_ITEM = 1
+        const val WIDTH_MARK_SIZE_SP = 9f
+
+        /** 每个面板保留最近十行记录，颜文字面板也按单列计算。 */
+        const val RECENT_ROWS = 10
+
+        /** 分组标签文字大小。 */
+        const val TAB_TEXT_SIZE = 13f
+
+        /** 图标主题使用文字 / emoji 时的功能键字号。 */
+        const val UTILITY_KEY_TEXT_SIZE = 20f
+
+        val DigitRange = '0'.code..'9'.code
+        val FullWidthDigitRange = '０'.code..'９'.code
+    }
+
+    private val symbolPrefs = AppPrefs.getInstance().symbols
+    private val stylePref = symbolPrefs.symbolPanelStyle
+    private val recentSymbolFrequency by symbolPrefs.recentSymbolFrequency
+    private val utilityKeyUpdates = mutableListOf<() -> Unit>()
+    private val iconThemeChangeListener = IconThemeManager.OnIconThemeChangeListener {
+        refreshThemedIcons()
+    }
+    private var listeningForIconTheme = false
+
+    /** 当前已生效的风格；[applyStyle] 里从偏好重读。 */
+    private var style: SymbolPanelStyle = stylePref.getValue()
+
+    /**
+     * 当前生效的 catalog。**不缓存在本地**：用户可能在设置里切换自备 catalog，
+     * 故每次 [rebuild] 都重新取（[SymbolCatalogs] 内部按「种类 + 所选文件」缓存）。
+     */
+    private var catalog: SymbolCatalog = SymbolCatalog(emptyList(), multiLine = false)
+
+    private val recentlyUsed = RecentlyUsed(
+        catalogType.recentKey, columns * RECENT_ROWS,
+        trackFrequency = catalogType == SymbolCatalogType.Symbols
+    )
+
+    private var groups: List<SymbolGroup> = emptyList()
+    private var selectedIndex = 0
+    private var filteredGroups: List<SymbolGroup> = emptyList()
+    private var filterKey: Any? = null
+    private var fontGeneration = -1L
+    private var appearanceConfiguration: Configuration? = null
+    private var hasRecent = false
+
+    private val gridItemHeight = ctx.dp(GRID_ITEM_HEIGHT_DP)
+
+    private val keyAppearance = KeyDef.Appearance.Text(
+        displayText = "",
+        textSize = textSize,
+        variant = KeyDef.Appearance.Variant.Normal,
+        border = KeyDef.Appearance.Border.Default
+    )
+
+    private data class GridPage(val items: List<String>, val showWidth: Boolean = false)
+
+    private val gridAdapter = object : RecyclerView.Adapter<GridHolder>() {
+
+        var page = GridPage(emptyList())
+            set(value) {
+                if (field == value) return
+                field = value
+                @Suppress("NotifyDataSetChanged")
+                notifyDataSetChanged()
+            }
+
+        override fun getItemCount() = page.items.size
+
+        override fun getItemViewType(position: Int) = if (page.showWidth) RECENT_SYMBOL_ITEM else SYMBOL_ITEM
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): GridHolder {
+            val keyView = if (viewType == RECENT_SYMBOL_ITEM) RecentSymbolKey(ctx, theme, keyAppearance)
+                else TextKeyView(ctx, theme, keyAppearance)
+            keyView.id = View.generateViewId()
+            keyView.layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, gridItemHeight
+            )
+            return GridHolder(keyView)
+        }
+
+        override fun onBindViewHolder(holder: GridHolder, position: Int) {
+            holder.bind(page.items[position])
+        }
+    }
+
+    private class RecentSymbolKey(ctx: Context, theme: Theme, def: KeyDef.Appearance.Text) :
+        TextKeyView(ctx, theme, def) {
+        private val widthMark = TextView(ctx).apply {
+            id = View.generateViewId()
+            includeFontPadding = false
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setSingleLine(true)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, WIDTH_MARK_SIZE_SP)
+            setTextColor(resolveAltTextColor(theme.altKeyTextColor))
+        }
+
+        init {
+            val params = ConstraintLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                leftToLeft = ConstraintLayout.LayoutParams.PARENT_ID
+                bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+                leftMargin = cornerLabelHorizontalSafeInset
+                bottomMargin = cornerLabelTopSafeInset
+            }
+            appearanceView.addView(widthMark, params)
+        }
+
+        override fun updateTheme(newTheme: Theme) {
+            super.updateTheme(newTheme)
+            widthMark.setTextColor(resolveAltTextColor(newTheme.altKeyTextColor))
+        }
+
+        fun bindWidth(text: String) {
+            val width = SymbolWidth.of(text)
+            widthMark.setText(width.mark)
+            contentDescription = context.getString(
+                R.string.symbol_panel_width_key, text, context.getString(width.description)
+            )
+        }
+    }
+
+    private inner class GridHolder(private val keyView: TextKeyView) :
+        RecyclerView.ViewHolder(keyView) {
+
+        fun bind(raw: String) {
+            val text = policy.transform(raw)
+            keyView.mainText.text = text
+            (keyView as? RecentSymbolKey)?.bindWidth(text)
+            keyView.mainText.setTextSize(
+                TypedValue.COMPLEX_UNIT_SP,
+                FontProviders.getFontSize("key_main_font", textSize)
+            )
+            keyView.mainText.setFontTypeFace("key_main_font")
+            // 面板靠滚动翻页，不用滑动切页手势；但长按弹出的浮层要靠 Move/Up 驱动，
+            // 接线方式与标准键盘的 KeyDef.Popup.Keyboard 分支一致。
+            keyView.swipeEnabled = true
+            keyView.onGestureListener = OnGestureListener { view, event ->
+                view as KeyView
+                when (event.type) {
+                    GestureType.Move -> onPopupChangeFocus(view.id, event.x, event.y)
+                    GestureType.Up -> onPopupTrigger(view.id)
+                    else -> false
+                }
+            }
+            keyView.setOnClickListener { commit(raw) }
+            keyView.setOnLongClickListener {
+                val popup = policy.popup(raw)
+                if (popup == null) {
+                    false
+                } else {
+                    // 弹出键盘需要按键在屏幕上的实际位置
+                    keyView.updateBounds()
+                    // 网格装在 RecyclerView 里：不夺走父容器拦截，长按后上下移动会被当成
+                    // 滚动并给按键发 ACTION_CANCEL，浮层刚出现就被取消
+                    keyView.requestDisallowInterceptTouchEvent(true)
+                    // 同一时刻只保留一个浮层；另一根手指按住的那个不在此列，否则多指
+                    // 长按时会撤掉前一根手指的待选浮层，松手什么都不上屏
+                    popupActionListener.onPopupAction(
+                        PopupAction.DismissAllAction(exceptViewId = heldPopupKeyId(viewId = keyView.id))
+                    )
+                    popupActionListener.onPopupAction(
+                        PopupAction.ShowKeyboardAction(keyView.id, popup, keyView.bounds)
+                    )
+                    // 必须返回 false：返回 true 会让 CustomGestureView 进入长按分支，
+                    // 之后的 Move/Up 不再派发给 onGestureListener，浮层就无法滑动和收起
+                    false
+                }
+            }
+        }
+    }
+
+    private val sidebarAdapter = object : RecyclerView.Adapter<SidebarHolder>() {
+
+        override fun getItemCount() = groups.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SidebarHolder {
+            val label = AutoScaleTextView(ctx).apply {
+                gravity = Gravity.CENTER
+                scaleMode = AutoScaleTextView.Mode.Proportional
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, TAB_TEXT_SIZE)
+                layoutParams = if (style == SymbolPanelStyle.Sidebar) {
+                    // 纵向分组栏：整列等宽、固定行高。
+                    // 文字内边距要压过按键边距，否则文字会压在高亮边框上。
+                    val h = ctx.dp(TAB_PADDING_H_DP)
+                    val v = ctx.dp(2)
+                    setPadding(h, v, h, v)
+                    RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(SIDEBAR_ITEM_HEIGHT_DP)
+                    )
+                } else {
+                    // 横向分组栏：宽度随文字、最小 48dp 便于点按，撑满底栏高度
+                    maxLines = 1
+                    minimumWidth = ctx.dp(TAB_MIN_WIDTH_DP)
+                    val h = ctx.dp(TAB_PADDING_H_DP)
+                    setPadding(h, 0, h, 0)
+                    RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                }
+                isClickable = true
+                isFocusable = true
+                contentDescription = null
+            }
+            return SidebarHolder(label)
+        }
+
+        override fun onBindViewHolder(holder: SidebarHolder, position: Int) {
+            holder.bind(position)
+        }
+    }
+
+    private inner class SidebarHolder(private val label: AutoScaleTextView) :
+        RecyclerView.ViewHolder(label) {
+
+        fun bind(position: Int) {
+            val active = position == selectedIndex
+            label.text = groups[position].name
+            label.setTextColor(
+                if (active) theme.genericActiveForegroundColor else theme.keyTextColor.alpha(0.65f)
+            )
+            label.background = tabFill(active)
+            label.setOnClickListener { selectGroup(position) }
+        }
+    }
+
+    private lateinit var sidebarRecycler: RecyclerView
+    private lateinit var gridRecycler: RecyclerView
+
+    /** 与风格无关的外壳：切换风格时只替换它的子视图。 */
+    private val rootContainer = FrameLayout(ctx).apply {
+        setBackgroundColor(theme.keyboardColor)
+    }
+
+    override val root: View get() = rootContainer
+
+    /**
+     * 分组标签高亮的圆角（px），**等同于按键圆角**（`ThemePrefs.keyRadius`）。
+     *
+     * 符号面板里 ⌨ / ⌫ 两枚功能键复用 [KeyView]，圆角、按键边距、边框/阴影都来自
+     * 按键体系；分组标签的选中高亮用同一套几何参数，看起来才和它们是同一种控件，
+     * 也自然继承了「不贴边」——按键块本身就从格子里缩进了按键边距。
+     */
+    internal val tabCornerRadiusPx: Float
+        get() = ctx.dp(ThemeManager.prefs.keyRadius.getValue().toFloat())
+
+    /** 和按键一样的边距（px）：横向 [KeyView] 的按键间距，纵向同理，横屏取横屏那组。 */
+    internal fun tabKeyMargins(): Pair<Int, Int> {
+        val prefs = ThemeManager.prefs
+        val landscape =
+            ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val h = if (landscape) prefs.keyHorizontalMarginLandscape.getValue()
+        else prefs.keyHorizontalMargin.getValue()
+        val v = if (landscape) prefs.keyVerticalMarginLandscape.getValue()
+        else prefs.keyVerticalMargin.getValue()
+        return ctx.dp(h) to ctx.dp(v)
+    }
+
+    /**
+     * 分组标签在「按键几何」下的背景下层（选中底色或按压高亮）。
+     *
+     * 直接复用按键的 drawable 构造器，和按键 `KeyView.applyStandardBackground` 同一条路径：
+     * 按住键边框时是带描边的块，否则是带 1dp 底影的块；两种情况都从格子四边缩进按键边距，
+     * 因此高亮范围与面板里的 ⌨ / ⌫ 完全一致，不会贴着格子边缘。
+     */
+    internal fun tabKeyBackground(@ColorInt bkgColor: Int): Drawable {
+        val radius = tabCornerRadiusPx
+        val (hMargin, vMargin) = tabKeyMargins()
+        val shadowWidth = ctx.dp(1)
+        return if (ThemeManager.prefs.keyBorderStroke.getValue()) {
+            borderedKeyBackgroundDrawable(
+                bkgColor, theme.keyShadowColor, radius, shadowWidth, hMargin, vMargin
+            )
+        } else {
+            shadowedKeyBackgroundDrawable(
+                bkgColor, theme.keyShadowColor, radius, shadowWidth, hMargin, vMargin
+            )
+        }
+    }
+
+    /** 按压/涟漪的形状：与按键高亮 mask 一致（同样缩进按键边距的圆角块）。 */
+    private fun tabHighlightMask(@ColorInt color: Int): Drawable {
+        val (hMargin, vMargin) = tabKeyMargins()
+        return insetRadiusDrawable(hMargin, vMargin, tabCornerRadiusPx, color)
+    }
+
+    /**
+     * 分组标签的背景：选中态是按键样式的底色块，未选中态只保留按压 / 涟漪反馈。
+     *
+     * 两种状态都套一层 [NoBackgroundPaddingDrawable]——按键几何的底色块是从格子四边缩进的
+     * 层叠 drawable，它会把内缩量报成自己的 padding，而 `View` 会拿背景的 padding 顶掉自己
+     * 的内边距，于是标签在「选中 / 未选中」之间切换时格子宽度会变（选中后变窄、文字被挤出
+     * 高亮），包一层后格子尺寸只由 [SidebarHolder] 创建时设的内边距决定，切换状态不再抖动。
+     */
+    internal fun tabFill(active: Boolean): Drawable {
+        val fill = when {
+            active -> tabKeyBackground(theme.genericActiveBackgroundColor)
+            // 涟漪用同形状的 mask 裁切，否则按下时涟漪会溢出到按键边距以外
+            ThemeManager.prefs.keyRippleEffect.getValue() ->
+                rippleDrawable(theme.keyPressHighlightColor, tabHighlightMask(Color.WHITE))
+
+            else -> StateListDrawable().apply {
+                addState(
+                    intArrayOf(android.R.attr.state_pressed),
+                    tabHighlightMask(theme.keyPressHighlightColor)
+                )
+            }
+        }
+        return NoBackgroundPaddingDrawable(fill)
+    }
+
+    init {
+        applyStyle()
+        rebuild()
+    }
+
+    fun attach() {
+        if (!listeningForIconTheme) {
+            IconThemeManager.addOnChangedListener(iconThemeChangeListener)
+            listeningForIconTheme = true
+        }
+        // Cached panels may have missed a theme change while detached.
+        refreshThemedIcons()
+    }
+
+    fun detach() {
+        if (!listeningForIconTheme) return
+        IconThemeManager.removeOnChangedListener(iconThemeChangeListener)
+        listeningForIconTheme = false
+    }
+
+    private fun refreshThemedIcons() {
+        utilityKeyUpdates.forEach { it() }
+    }
+
+    // ---- 视图结构（按风格） ----
+
+    private fun buildSidebarRecycler() = RecyclerView(ctx).apply {
+        id = View.generateViewId()
+        layoutManager = if (style == SymbolPanelStyle.BottomBar) {
+            // 横向排列，分组较多时可左右拖动
+            LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
+        } else {
+            LinearLayoutManager(ctx)
+        }
+        adapter = sidebarAdapter
+        itemAnimator = null
+        overScrollMode = View.OVER_SCROLL_NEVER
+    }
+
+    private fun buildGridRecycler() = RecyclerView(ctx).apply {
+        id = View.generateViewId()
+        layoutManager = GridLayoutManager(ctx, columns)
+        adapter = gridAdapter
+        itemAnimator = null
+        overScrollMode = View.OVER_SCROLL_NEVER
+    }
+
+    /**
+     * 构造分组栏底部（或底栏两端）的一个小功能键。
+     *
+     * 两个功能键共享图标主题的现有槽位，保留按键背景、圆角、边框与按压反馈。
+     * 图标变化时只更新功能键，保留分组和网格的滚动位置。
+     */
+    private fun createUtilityKey(
+        iconSlot: String,
+        @DrawableRes fallbackIcon: Int,
+        @StringRes descriptionRes: Int,
+        action: KeyAction,
+        repeat: Boolean = false
+    ): FrameLayout {
+        val container = FrameLayout(ctx)
+        val update: () -> Unit = {
+            val text = IconThemeManager.resolveIcon(iconSlot)?.takeUnless {
+                ButtonIconFile.isFileIcon(it) || it.removePrefix("\uFEFF").trimStart().startsWith("<")
+            }
+            val key: KeyView = if (!text.isNullOrEmpty()) {
+                TextKeyView(ctx, theme, KeyDef.Appearance.Text(
+                    displayText = text,
+                    textSize = UTILITY_KEY_TEXT_SIZE,
+                    variant = KeyDef.Appearance.Variant.Alternative,
+                    border = KeyDef.Appearance.Border.Default
+                )).apply {
+                    mainText.text = text
+                    mainText.setTextSize(
+                        TypedValue.COMPLEX_UNIT_SP,
+                        FontProviders.getFontSize("key_main_font", UTILITY_KEY_TEXT_SIZE)
+                    )
+                    mainText.setFontTypeFace("key_main_font")
+                }
+            } else {
+                ImageKeyView(ctx, theme, KeyDef.Appearance.Image(
+                    src = fallbackIcon,
+                    variant = KeyDef.Appearance.Variant.Alternative,
+                    border = KeyDef.Appearance.Border.Default
+                ), iconSlot = iconSlot)
+            }
+            key.apply {
+                id = View.generateViewId()
+                contentDescription = ctx.getString(descriptionRes)
+                // 功能键不参与滑动切页/长按弹窗等键盘手势
+                swipeEnabled = false
+                onGestureListener = null
+                val fire = { keyActionListener.onKeyAction(action, KeyActionListener.Source.Keyboard) }
+                setOnClickListener { fire() }
+                if (repeat) {
+                    repeatEnabled = true
+                    onRepeatListener = { fire() }
+                }
+            }
+            container.removeAllViews()
+            container.addView(key, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
+        utilityKeyUpdates.add(update)
+        update()
+        return container
+    }
+
+    // ⌨ 返回键盘 —— 与 Foxy 的 ly.j 对应
+    private fun backToKeyboardKey() = createUtilityKey(
+        iconSlot = "toolbar.virtual_keyboard",
+        fallbackIcon = R.drawable.ic_baseline_keyboard_24,
+        descriptionRes = R.string.back_to_keyboard,
+        action = KeyAction.ClosePickerAction
+    )
+
+    // ⌫ 删除，长按连续删除 —— 与 Foxy 的 ly.k 对应
+    private fun backspaceKey() = createUtilityKey(
+        iconSlot = "keys.backspace",
+        fallbackIcon = R.drawable.ic_baseline_backspace_24,
+        descriptionRes = R.string.backspace,
+        action = SymAction(KeySym(FcitxKeyMapping.FcitxKey_BackSpace)),
+        repeat = true
+    )
+
+    /** 左：分组栏（纵向）+ 底部两枚功能键（均分 84dp）；右：符号网格。 */
+    private fun buildSidebarLayout(): View {
+        val utilityRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val gap = ctx.dp(1)
+        listOf(backToKeyboardKey(), backspaceKey()).forEachIndexed { index, key ->
+            val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            if (index > 0) lp.marginStart = gap
+            utilityRow.addView(key, lp)
+        }
+
+        val sidebarColumn = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+                sidebarRecycler,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            )
+            addView(
+                utilityRow,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(UTILITY_ROW_HEIGHT_DP)
+                )
+            )
+        }
+
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(
+                sidebarColumn,
+                LinearLayout.LayoutParams(
+                    ctx.dp(SIDEBAR_WIDTH_DP), ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            addView(
+                gridRecycler,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            )
+        }
+    }
+
+    /** 上：符号网格；下：底栏 = ⌨ · 分组栏（横向，可拖动） · ⌫。 */
+    private fun buildBottomBarLayout(): View {
+        val keyLp = {
+            LinearLayout.LayoutParams(
+                ctx.dp(UTILITY_KEY_WIDTH_DP), ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        val bottomBar = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(backToKeyboardKey(), keyLp())
+            addView(
+                sidebarRecycler,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            )
+            addView(backspaceKey(), keyLp())
+        }
+
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+                gridRecycler,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            )
+            addView(
+                bottomBar,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(BOTTOM_BAR_HEIGHT_DP)
+                )
+            )
+        }
+    }
+
+    /**
+     * 按当前偏好重建视图结构。
+     *
+     * 视图对象整体换新（而不是只改布局参数）：分组标签在两种风格下的外层布局参数
+     * 差别太大（`MATCH_PARENT × 40dp` 对 `WRAP_CONTENT × MATCH_PARENT`），
+     * 复用旧 holder 反而要逐项修补，且回收池里的陈旧布局会漏改。
+     */
+    private fun applyStyle() {
+        style = stylePref.getValue()
+        utilityKeyUpdates.clear()
+        rootContainer.removeAllViews()
+        sidebarRecycler = buildSidebarRecycler()
+        gridRecycler = buildGridRecycler()
+        val content = when (style) {
+            SymbolPanelStyle.Sidebar -> buildSidebarLayout()
+            SymbolPanelStyle.BottomBar -> buildBottomBarLayout()
+        }
+        rootContainer.addView(
+            content,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        // 风格切换后分组列表没变，但网格内容要重新挂到新建的 recycler 上
+        if (groups.isNotEmpty()) applySelectedGroup()
+    }
+
+    /**
+     * 重新构建分组列表（语言、过滤偏好、所选 catalog 或最近使用变化后调用）。
+     */
+    fun rebuild() {
+        val nextCatalog = SymbolCatalogs.get(catalogType)
+        val nextKey = policy.invalidateKey()
+        val nextFont = FontProviders.fontGeneration
+        val configuration = ctx.resources.configuration
+        val appearanceChanged = nextFont != fontGeneration || appearanceConfiguration != configuration
+        val filterChanged = catalog !== nextCatalog || filterKey != nextKey || appearanceChanged
+        if (filterChanged) {
+            catalog = nextCatalog
+            filterKey = nextKey
+            filteredGroups = catalog.groups.mapNotNull { group ->
+                val filtered = group.symbols.filter(policy::filter)
+                if (filtered.isEmpty()) null else SymbolGroup(group.name, filtered)
+            }
+        }
+        updateGroups()
+        if (filterChanged) {
+            @Suppress("NotifyDataSetChanged")
+            gridAdapter.notifyDataSetChanged() // also applies skin-tone and font-only changes
+        }
+        fontGeneration = nextFont
+        appearanceConfiguration = Configuration(configuration)
+    }
+
+    private fun updateGroups() {
+        val recent = recentlyUsed.items(rankByFrequency = recentSymbolFrequency).filter(policy::filter)
+        val nextHasRecent = recent.isNotEmpty()
+        val nextGroups = if (!nextHasRecent) filteredGroups else
+            listOf(SymbolGroup(ctx.getString(R.string.symbol_panel_recent), recent)) + filteredGroups
+        if (groups == nextGroups && hasRecent == nextHasRecent) return
+        val previousGroup = groups.getOrNull(selectedIndex)
+        val oldCatalogIndex = selectedIndex - if (hasRecent) 1 else 0
+        val tabsChanged = hasRecent != nextHasRecent || groups.size != nextGroups.size ||
+            groups.indices.any { groups[it].name != nextGroups[it].name }
+        // Keep the selected catalog group and its scroll position when the Recent tab appears.
+        selectedIndex = (if (groups.isEmpty()) 0 else oldCatalogIndex + if (nextHasRecent) 1 else 0)
+            .coerceIn(0, (nextGroups.size - 1).coerceAtLeast(0))
+        groups = nextGroups
+        hasRecent = nextHasRecent
+        if (tabsChanged) {
+            @Suppress("NotifyDataSetChanged")
+            sidebarAdapter.notifyDataSetChanged()
+        }
+        applySelectedGroup(resetScroll = previousGroup != groups.getOrNull(selectedIndex))
+    }
+
+    /** Refresh recents each time; filter the catalog only when its inputs change. */
+    fun refresh() {
+        if (style != stylePref.getValue()) applyStyle()
+        rebuild()
+    }
+
+    private fun selectGroup(index: Int) {
+        if (hasRecent && index == 0) updateGroups()
+        selectedIndex = index
+        @Suppress("NotifyDataSetChanged")
+        sidebarAdapter.notifyDataSetChanged()
+        // 横向分组栏：点到边缘半露的标签时，把它完整滑进视野。
+        // 纵向分组栏不需要——标签是整行等宽的，点谁谁本来就完整可见。
+        if (style == SymbolPanelStyle.BottomBar) {
+            sidebarRecycler.smoothScrollToPosition(index)
+        }
+        applySelectedGroup()
+    }
+
+    private fun applySelectedGroup(resetScroll: Boolean = true) {
+        val group = groups.getOrNull(selectedIndex)
+        gridAdapter.page = GridPage(
+            group?.symbols.orEmpty(),
+            showWidth = catalogType == SymbolCatalogType.Symbols && hasRecent && selectedIndex == 0
+        )
+        if (group != null && resetScroll) {
+            gridRecycler.scrollToPosition(0)
+        }
+    }
+
+    fun scrollToTop() {
+        gridRecycler.scrollToPosition(0)
+        sidebarRecycler.scrollToPosition(selectedIndex.coerceAtLeast(0))
+    }
+
+    private fun commit(raw: String) {
+        val text = policy.transform(raw)
+        keyActionListener.onKeyAction(KeyAction.CommitAction(text), KeyActionListener.Source.Keyboard)
+        insertRecent(text)
+    }
+
+    private fun insertRecent(text: String) {
+        // 单个数字（半角/全角）不进"最近使用"，否则面板一打开就被数字占满
+        if (text.length == 1) {
+            val code = text[0].code
+            if (code in DigitRange || code in FullWidthDigitRange) return
+        }
+        recentlyUsed.insert(text)
+        // Show the first Recent tab immediately. Reorder its keys on entry, so repeated taps
+        // on an already visible key still enter the same symbol.
+        if (!hasRecent) updateGroups()
+    }
+
+    private fun onPopupChangeFocus(viewId: Int, x: Float, y: Float): Boolean {
+        val changeFocusAction = PopupAction.ChangeFocusAction(viewId, x, y)
+        popupActionListener.onPopupAction(changeFocusAction)
+        return changeFocusAction.outResult
+    }
+
+    private fun onPopupTrigger(viewId: Int): Boolean {
+        val triggerAction = PopupAction.TriggerAction(viewId)
+        popupActionListener.onPopupAction(triggerAction)
+        val action = triggerAction.outAction
+        if (action != null) {
+            keyActionListener.onKeyAction(action, KeyActionListener.Source.Popup)
+            when (action) {
+                is KeyAction.CommitAction -> insertRecent(action.text)
+                is KeyAction.FcitxKeyAction -> insertRecent(action.act)
+                else -> {}
+            }
+        }
+        // 浮层可能没有可触发的键（初始焦点落在补位格上），松手也必须收起，
+        // 不能像修复前那样一直盖在面板上
+        popupActionListener.onPopupAction(PopupAction.DismissAction(viewId))
+        return action != null
+    }
+
+    /** 另一根手指正按住的网格按键 id；多指长按时用来保留那根手指的浮层。 */
+    private fun heldPopupKeyId(viewId: Int): Int? {
+        for (i in 0 until gridRecycler.childCount) {
+            val child = gridRecycler.getChildAt(i)
+            if (child is KeyView && child.id != viewId && child.isPressed) return child.id
+        }
+        return null
+    }
+
+    /**
+     * 屏蔽背景自带 padding 的包装层，见 [tabFill]。
+     *
+     * 层叠 drawable（[shadowedKeyBackgroundDrawable] / [borderedKeyBackgroundDrawable] /
+     * [RippleDrawable] / [InsetDrawable]）都会把内缩量报成 padding，`View.setBackground`
+     * 会采用它；恒返回「没有 padding」后，标签的内边距就只由代码里 `setPadding` 决定，
+     * 选中 / 未选中切换不会再改变格子宽度。
+     */
+    internal class NoBackgroundPaddingDrawable(inner: Drawable) : DrawableWrapper(inner) {
+        override fun getPadding(padding: Rect): Boolean = false
+    }
+}
