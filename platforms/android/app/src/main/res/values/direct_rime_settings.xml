@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="direct_rime_chinese_mode">Chinese mode</string>
+    <string name="rime_sync_user_dictionary">Sync user dictionary</string>
+    <string name="direct_rime_config_unavailable">Rime settings are unavailable. Wait for initialization to finish and try again.</string>
+    <string name="direct_rime_restart_engine">Restart input engine</string>
+    <string name="direct_rime_restart_engine_confirm">Restart the Rime input engine? Input will be temporarily unavailable.</string>
+    <string name="direct_rime_engine_service">Input engine service</string>
+    <string name="direct_rime_engine_restarting">Restarting Rime…</string>
+    <string name="direct_rime_about_description">An Android keyboard powered by librime-evo, with customizable layouts, themes, candidates and clipboard tools.</string>
+    <string name="direct_rime_about_package">Application ID</string>
+    <string name="direct_rime_about_guide">User guide</string>
+    <string name="direct_rime_about_guide_summary">Install schemes, configure Wanxiang, customize the keyboard and back up your data</string>
+    <string name="direct_rime_about_builds">Releases and updates</string>
+    <string name="direct_rime_about_builds_summary">Check for updates and download releases; updates require the same application ID and signing certificate</string>
+    <string name="direct_rime_about_engine">Input engine</string>
+    <string name="direct_rime_about_engine_summary">Rime / librime-evo · schemes and user dictionaries run locally</string>
+    <string name="direct_rime_about_privacy_summary">Local input data, optional network features and backup contents</string>
+    <string name="direct_rime_about_credits">Acknowledgements</string>
+    <string name="direct_rime_about_credits_summary">Based on the Android frontend by Fcitx5 for Android and fxliang, with the Rime engine. Thanks to the upstream authors and community contributors. This is an independent project.</string>
+    <string name="direct_rime_input_summary">Candidate bar, candidate window and voice input</string>
+    <string name="direct_rime_preparing_data">Preparing data…</string>
+    <string name="direct_rime_config_retry">Retry loading settings</string>
+    <string name="bundled_wanxiang_restore">Restore built-in scheme</string>
+    <string name="bundled_wanxiang_restore_summary">Replace scheme resources or create a new directory. Download the model separately via Wanxiang Update.</string>
+    <string name="bundled_wanxiang_overwrite">Overwrite current directory</string>
+    <string name="bundled_wanxiang_new_directory">Create new directory</string>
+    <string name="bundled_wanxiang_directory_name">Directory name</string>
+    <string name="bundled_wanxiang_invalid_name">Enter a valid directory name, not a path.</string>
+    <string name="bundled_wanxiang_overwrite_confirm">Replace the bundled scheme files in “%1$s” and redeploy. User dictionaries, personal overrides and files not included in the APK are retained. Continue?</string>
+    <string name="bundled_wanxiang_restored">Bundled Wanxiang Pinyin installed</string>
+    <string name="rime_scheme_reading">Reading input schemes…</string>
+    <string name="rime_scheme_deploying">Deploying selected input schemes…</string>
+    <string name="rime_scheme_deploy_failed">Scheme deployment failed. Check the logs, correct the configuration and redeploy.</string>
+</resources>

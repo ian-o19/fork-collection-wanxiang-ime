@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rime_preedit_display">Show preedit text</string>
+    <string name="rime_preedit_none">Do not show</string>
+    <string name="rime_preedit_code">Input code</string>
+    <string name="rime_preedit_candidate_preview">Candidate preview</string>
+    <string name="rime_data_management_summary">User data directories, scheme import and clean deployment</string>
+    <string name="rime_data_directory">User data directory</string>
+    <string name="rime_data_directory_manager">Data directory management</string>
+    <string name="rime_import_profile_zip">Import Rime scheme ZIP</string>
+    <string name="rime_clean_deploy">Clear compiled files and redeploy</string>
+    <string name="rime_clean_deploy_summary">Clear the current working directory’s build folder and rebuild it.</string>
+    <string name="rime_clean_deploy_confirm">Clear all compiled files in the current Rime working directory (build) and redeploy? Scheme sources, user dictionaries and sync data outside build are retained. Compiled-only resources without source files may not be recoverable. This may take longer than a normal deployment.</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="direct_rime_app_name" translatable="false">万象拼音</string>
+    <string name="direct_rime_ime_name">Wanxiang Pinyin</string>
+    <string name="direct_rime_ascii_mode">Latin Mode</string>
+    <string name="direct_rime_import">Import Rime profile</string>
+    <string name="direct_rime_import_description">Choose a Rime profile ZIP. After it is validated, choose the app directory or an external directory. A new profile directory will be created at the selected location and deployed.</string>
+    <string name="direct_rime_choose_zip">Choose profile ZIP</string>
+    <string name="direct_rime_choose_destination">Choose profile location</string>
+    <string name="direct_rime_reading_archive">Reading profile ZIP…</string>
+    <string name="direct_rime_validating_archive">Validating Rime profile ZIP…</string>
+    <string name="direct_rime_archive_not_profile">This is not a Rime profile ZIP. Its root must contain default.yaml or default.custom.yaml.</string>
+    <string name="direct_rime_app_directory">App directory</string>
+    <string name="direct_rime_external_directory">External directory</string>
+    <string name="direct_rime_choose_app_directory">Choose app directory</string>
+    <string name="direct_rime_archive_missing">The temporary ZIP is no longer available. Choose it again.</string>
+    <string name="direct_rime_importing">Importing and deploying…</string>
+    <string name="direct_rime_imported">Deployment complete. You can test typing below.</string>
+    <string name="direct_rime_import_cancelled">Import cancelled.</string>
+    <string name="direct_rime_import_failed">Import failed: %1$s</string>
+    <string name="direct_rime_archive_too_large">The archive exceeds 512 MiB.</string>
+    <string name="direct_rime_test_input">Test typing here</string>
+    <item name="direct_rime_test_editor" type="id" />
+</resources>

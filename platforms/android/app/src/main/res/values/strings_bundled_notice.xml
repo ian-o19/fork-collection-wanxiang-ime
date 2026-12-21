@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bundled_notice_title">Bundled scheme differs</string>
+    <string name="bundled_notice_summary">The bundled Wanxiang resources differ from your current directory. Your files will not be replaced automatically.</string>
+    <string name="bundled_notice_update">Update scheme</string>
+    <string name="bundled_notice_dismiss">Ignore this bundled version</string>
+</resources>

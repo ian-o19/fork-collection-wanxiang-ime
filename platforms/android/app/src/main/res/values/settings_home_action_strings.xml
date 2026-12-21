@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_action_deploy">Deploy</string>
+    <string name="settings_home_action_sync">Sync</string>
+    <string name="settings_home_action_deploying">Deploying…</string>
+    <string name="settings_home_action_syncing">Syncing…</string>
+</resources>

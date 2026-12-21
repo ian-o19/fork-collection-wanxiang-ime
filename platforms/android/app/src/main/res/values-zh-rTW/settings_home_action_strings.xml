@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_action_deploy">部署</string>
+    <string name="settings_home_action_sync">同步</string>
+    <string name="settings_home_action_deploying">部署中…</string>
+    <string name="settings_home_action_syncing">同步中…</string>
+</resources>

@@ -1,0 +1,6 @@
+<resources>
+    <style name="SettingsChoiceWindowAnimation">
+        <item name="android:windowEnterAnimation">@anim/settings_choice_enter</item>
+        <item name="android:windowExitAnimation">@anim/settings_choice_exit</item>
+    </style>
+</resources>

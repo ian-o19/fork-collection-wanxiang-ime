@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <style name="Theme.FcitxSettings.System" parent="Theme.FcitxSettings.Base">
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.FcitxAppTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar.Bridge">
+        <item name="colorLogFatal">@color/log_level_fatal</item>
+        <item name="colorLogError">@color/log_level_error</item>
+        <item name="colorLogWarning">@color/log_level_warning</item>
+        <item name="colorLogInfo">@color/log_level_info</item>
+        <item name="colorLogDebug">@color/log_level_debug</item>
+        <item name="colorLogVerbose">@color/log_level_verbose</item>
+    </style>
+
+    <style name="Theme.DialogTheme" parent="Theme.Material3Expressive.DayNight.Dialog">
+        <item name="android:windowNoTitle">true</item>
+    </style>
+
+    <style name="Theme.TransparentOverlayActivity" parent="Theme.FcitxSettings.System">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.18</item>
+    </style>
+
+    <style name="InputViewSnackbarTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar" />
+</resources>

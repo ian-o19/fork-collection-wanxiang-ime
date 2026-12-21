@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="direct_rime_ime_name">万象拼音</string>
+    <string name="direct_rime_ascii_mode">英文模式</string>
+</resources>

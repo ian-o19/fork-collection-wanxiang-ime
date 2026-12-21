@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bundled_notice_title">内置万象方案有变更</string>
+    <string name="bundled_notice_summary">内置方案与当前目录的资源不同，可按需更新，不会自动覆盖现有文件。</string>
+    <string name="bundled_notice_update">更新方案</string>
+    <string name="bundled_notice_dismiss">忽略本次内置方案变更</string>
+</resources>

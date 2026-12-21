@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rime_resource_imports">Dictionary management</string>
+    <string name="rime_resource_imports_summary">Import and manage dictionaries, phrases, rewrite and auxiliary data</string>
+    <string name="resource_import_add">Import</string>
+    <string name="resource_import_dictionary">Import dictionary</string>
+    <string name="resource_import_rewrite">Import rewrite data</string>
+    <string name="resource_import_auxiliary">Import auxiliary codes</string>
+    <string name="resource_import_dictionary_format">Select a native .dict.yaml dictionary. Its encoding must match the selected dictionary; omitted codes are handled by the engine where supported. The scheme defines whether the encoding is phonetic or literal, and the candidate priority. The file is used as supplied.</string>
+    <string name="resource_import_rewrite_format">Select a native .txt rewrite source, with a key and value separated by a tab on each line. The source is appended to the resource files list.</string>
+    <string name="resource_import_auxiliary_format">Select a native .yaml auxiliary-code source. The selected resource has one source file; importing another replaces it. Disabling or deleting the replacement restores the original source.</string>
+    <string name="resource_import_filename_rule">Importing the same filename replaces that library file for every attachment. You can also reuse an existing imported file.</string>
+    <string name="resource_import_batch_hint">Select up to 128 files in one operation. All files are attached and deployed together.</string>
+    <string name="resource_import_shared">This build resource is shared by %1$d installed schemes. Attachments are kept consistent across them.</string>
+    <string name="resource_import_file">Import file</string>
+    <string name="resource_import_existing">Choose existing resource</string>
+    <string name="resource_import_choose_scheme">Select input scheme</string>
+    <string name="resource_import_choose_resource">Select build resource</string>
+    <string name="resource_import_enabled">Enable %1$s</string>
+    <string name="resource_import_options">More actions</string>
+    <string name="resource_import_reimport">Reimport file</string>
+    <string name="resource_import_delete">Delete</string>
+    <string name="resource_import_delete_confirm">Remove “%1$s” from this build resource? A library file still attached to another resource is retained.</string>
+    <string name="resource_import_applying">Applying resources and deploying…</string>
+    <string name="resource_import_loading">Reading scheme resources…</string>
+    <string name="resource_import_hint">Manage data by scheme. Identically named build resources share their attachments.</string>
+    <string name="resource_import_retry">Reload</string>
+    <string name="resource_import_no_schemes">No installed schemes</string>
+    <string name="resource_import_no_resources">No supported build resources declared</string>
+    <string name="resource_import_empty">No imported data</string>
+    <string name="resource_import_library">Resource library</string>
+    <string name="resource_import_library_empty">No imported resource files.</string>
+    <string name="resource_import_attachment_count">%1$d files</string>
+    <string name="resource_import_shared_short">Shared by %1$d schemes</string>
+    <string name="resource_import_missing">File missing</string>
+    <string name="resource_import_library_usage">Attached to %1$d build resources</string>
+    <string name="resource_import_delete_unused">Permanently delete “%1$s”? This file is not attached to a build resource.</string>
+    <string name="resource_import_repair_attachment">Repair attachment</string>
+    <string name="resource_import_view_logs">View logs</string>
+    <string name="resource_import_load_failed">Unable to load dictionary resources.</string>
+    <string name="resource_import_apply_failed">The operation failed. Check the logs for details.</string>
+    <string name="resource_import_scheme_failed">Configuration could not be loaded · View logs</string>
+</resources>

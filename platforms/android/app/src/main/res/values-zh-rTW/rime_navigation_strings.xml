@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rime_preedit_display">顯示預編輯文字</string>
+    <string name="rime_preedit_none">不顯示</string>
+    <string name="rime_preedit_code">編碼</string>
+    <string name="rime_preedit_candidate_preview">候選預覽</string>
+    <string name="rime_data_management_summary">使用者資料目錄、方案匯入與乾淨部署</string>
+    <string name="rime_data_directory">使用者資料目錄</string>
+    <string name="rime_data_directory_manager">資料目錄管理</string>
+    <string name="rime_import_profile_zip">匯入 Rime 方案 ZIP</string>
+    <string name="rime_clean_deploy">清空編譯產物並重新部署</string>
+    <string name="rime_clean_deploy_summary">清空目前工作目錄的 build，重新產生編譯產物。</string>
+    <string name="rime_clean_deploy_confirm">確定清空目前 Rime 工作目錄下的 build 並重新部署？不會刪除目錄外的方案原始檔、使用者詞典及同步資料。沒有原始檔的僅編譯資源可能無法復原，此操作比一般部署耗時更長。</string>
+</resources>
