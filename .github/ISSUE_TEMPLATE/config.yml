@@ -1,0 +1,6 @@
+blank_issues_enabled: false
+
+contact_links:
+  - name: 项目说明 / Project documentation
+    url: https://github.com/amzxyz/wanxiang-ime#readme
+    about: 安装、方案及使用说明请参阅项目 README。 / See the project README for installation and usage.

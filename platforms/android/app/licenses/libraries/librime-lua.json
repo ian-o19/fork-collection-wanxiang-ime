@@ -1,0 +1,11 @@
+{
+    "uniqueId": "amzxyz/librime-evo-lua",
+    "artifactVersion": "102189b",
+    "description": "LuaJIT-based Lua extension plugin for librime-evo",
+    "name": "amzxyz/librime-evo-lua",
+    "website": "https://github.com/amzxyz/librime-evo-lua",
+    "tag": "native",
+    "licenses": [
+        "BSD-3-Clause"
+    ]
+}

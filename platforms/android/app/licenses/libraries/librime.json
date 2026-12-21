@@ -1,0 +1,11 @@
+{
+    "uniqueId": "amzxyz/librime-evo",
+    "artifactVersion": "76ed0c0",
+    "description": "Rime EVO input method engine",
+    "name": "amzxyz/librime-evo",
+    "website": "https://github.com/amzxyz/librime-evo",
+    "tag": "native",
+    "licenses": [
+        "BSD-3-Clause"
+    ]
+}

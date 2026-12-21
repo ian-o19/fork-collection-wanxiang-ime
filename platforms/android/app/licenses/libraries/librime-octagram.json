@@ -1,0 +1,11 @@
+{
+    "uniqueId": "amzxyz/librime-evo-octagram",
+    "artifactVersion": "f9652e7",
+    "description": "EVO Octagram language model plugin (.dlm)",
+    "name": "amzxyz/librime-evo-octagram",
+    "website": "https://github.com/amzxyz/librime-evo-octagram",
+    "tag": "native",
+    "licenses": [
+        "BSD-3-Clause"
+    ]
+}
