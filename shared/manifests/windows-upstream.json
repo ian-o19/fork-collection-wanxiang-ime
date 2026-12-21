@@ -1,0 +1,8 @@
+{
+  "repository": "rime/weasel",
+  "release_tag": "latest",
+  "version": "0.17.4.101.78ca35b",
+  "commit": "78ca35b4d2bacd8066ac4379b8ba5b2182b5ada7",
+  "tree": "3ec73f62dffec0e96affdf80fcafb3ef110a8bc7",
+  "destination": "platforms/windows"
+}
