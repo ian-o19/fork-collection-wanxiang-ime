@@ -1,0 +1,2 @@
+# Keep RC sources reviewable in Git; check out the Unicode format native to rc.exe.
+*.rc text working-tree-encoding=UTF-16LE-BOM eol=crlf

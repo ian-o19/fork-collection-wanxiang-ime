@@ -1,0 +1,4 @@
+# Empty workspace bootstrap, not an input scheme or upstream preset.
+# User-installed default.yaml supplies all real scheme settings.
+config_version: '0'
+schema_list: []

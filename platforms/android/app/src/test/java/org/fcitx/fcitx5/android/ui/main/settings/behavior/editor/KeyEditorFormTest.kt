@@ -1,0 +1,429 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+package org.fcitx.fcitx5.android.ui.main.settings.behavior.editor
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.CheckBox
+import android.widget.Spinner
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.result.ActivityResult
+import androidx.core.view.descendants
+import com.google.android.material.tabs.TabLayout
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.textfield.TextInputLayout
+import org.fcitx.fcitx5.android.FcitxApplication
+import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.KeyEditorForm
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.KeyboardEditorUiBuilder
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.KeyboardEditorUiBuilder.Companion.SHARED_KEY_TYPE
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.MacroEditorDialogFragment
+import org.fcitx.fcitx5.android.ui.main.settings.theme.ThemeColorEditorActivity
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.adapter.KeyboardLayoutAdapter
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], application = FcitxApplication::class, shadows = [EditorApplicationShadow::class])
+class KeyEditorFormTest {
+    private fun page(block: (Activity) -> Unit) {
+        val controller = Robolectric.buildActivity(Activity::class.java)
+        controller.get().setTheme(R.style.Theme_FcitxSettings_Base_Light)
+        controller.setup()
+        try { block(controller.get()) } finally { controller.pause().stop().destroy() }
+    }
+
+    private fun options(key: Map<String, Any?>) = Intent().putExtra(
+        KeyEditorForm.EXTRA_KEY_DATA, KeyEditorForm.toSerializableMap(key))
+
+    private fun keyTypeFixture(type: String): Map<String, Any?> = buildMap {
+        put("type", type)
+        put("main", "a")
+        put("alt", "A")
+        put("label", "Key")
+        put("rowHeightPercent", 22f)
+        if (type == SHARED_KEY_TYPE) {
+            put("sharedLetters", listOf("w", "e"))
+            put("tap", mapOf("macro" to listOf(mapOf("type" to "text", "text" to "2"))))
+        }
+    }
+
+    private fun field(form: KeyEditorForm, label: String): EditText {
+        return (form.view as ViewGroup).descendants.filterIsInstance<TextInputLayout>()
+            .first { it.hint?.toString() == label }.editText!!
+    }
+
+    @Test fun fullFormShowsAllSectionsAndEveryEventHasItsOwnInlineEditButton() = page { activity ->
+        val key = mapOf("type" to "MacroKey", "label" to "Macro", "weight" to 0.2f)
+        var launched: Intent? = null
+        val form = KeyEditorForm(activity, options(key), launchMacro = { launched = it })
+        activity.setContentView(form.view)
+        val views = (form.view as ViewGroup).descendants.toList()
+        assertFalse(views.any { it is TabLayout })
+        for (label in listOf(R.string.layout_editor_content, R.string.layout_editor_actions, R.string.layout_editor_appearance)) {
+            assertTrue(views.filterIsInstance<TextView>().any { it.text == activity.getString(label) && it.isShown })
+        }
+        assertFalse(views.filterIsInstance<TextView>().any { it.text == activity.getString(R.string.layout_editor_advanced) })
+        for ((slot, title) in listOf("tap" to R.string.text_keyboard_layout_macro_tap_event,
+            "swipeUp" to R.string.text_keyboard_layout_macro_swipe_up_event,
+            "swipeDown" to R.string.text_keyboard_layout_macro_swipe_down_event,
+            "longPress" to R.string.text_keyboard_layout_macro_longpress_event)) {
+            val row = views.filterIsInstance<LinearLayout>().single {
+                it.childCount == 3 && (it.getChildAt(0) as? TextView)?.text == activity.getString(title)
+            }
+            assertEquals(LinearLayout.HORIZONTAL, row.orientation)
+            assertEquals(activity.getString(R.string.edit), (row.getChildAt(2) as TextView).text)
+            row.getChildAt(2).performClick()
+            assertEquals(slot, launched?.getStringExtra(MacroEditorDialogFragment.EXTRA_TARGET_TOKEN))
+        }
+    }
+
+    @Test fun everyKeyTypeKeepsGeometryAndColorThroughTheSharedForm() = page { activity ->
+        for (type in KeyboardEditorUiBuilder.KEY_TYPES) {
+            val key = keyTypeFixture(type) +
+                mapOf("weight" to 0.25f, "splitAfter" to true, "textColor" to -16711936)
+            val form = KeyEditorForm(activity, options(key))
+            val result = form.validatedDraft(false)
+            assertNotNull(type, result)
+            val expectedType = if (type == SHARED_KEY_TYPE) "MacroKey" else type
+            assertEquals(expectedType, result!!["type"])
+            assertEquals(type, 0.25f, result["weight"])
+            assertEquals(type, 22f, result["rowHeightPercent"])
+            assertEquals(type, true, result["splitAfter"])
+            assertEquals(type, -16711936, result["textColor"])
+        }
+    }
+
+    @Test fun liveInspectorEditsUseTheFullFormAndRejectAnInvalidWidth() = page { activity ->
+        val inspector = KeyboardKeyInspector(activity)
+        var emitted: Map<String, Any?>? = null
+        inspector.onDraft = { emitted = it }
+        inspector.bind(EditorKeyPosition(0, 0), mapOf("type" to "AlphabetKey", "main" to "a", "alt" to "A"))
+        activity.setContentView(inspector)
+        val fields = inspector.descendants.filterIsInstance<EditText>().toList()
+        fields.first { it.text.toString() == "a" }.setText("b")
+        assertEquals("b", emitted?.get("main"))
+        val width = inspector.descendants.filterIsInstance<TextInputLayout>()
+            .single { it.hint == activity.getString(R.string.layout_editor_width) }.editText!!
+        width.setText("125")
+        assertFalse(inspector.validate())
+        assertFalse(emitted!!.containsKey("weight"))
+        width.setText("32")
+        assertTrue(inspector.validate())
+        assertEquals(0.32f, emitted?.get("weight"))
+    }
+
+    @Test fun openingAKeyDoesNotPublishImplicitDefaultsAsAnEdit() = page { activity ->
+        val inspector = KeyboardKeyInspector(activity)
+        var changes = 0
+        val drafts = mutableListOf<Map<String, Any?>>()
+        inspector.onDraft = { changes++; drafts.add(it) }
+        activity.setContentView(inspector)
+        for (key in listOf(mapOf("type" to "NumPadKey"), mapOf("type" to "MacroKey", "label" to "M"))) {
+            inspector.bind(EditorKeyPosition(0, 0), key)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue(inspector.validate())
+            assertEquals("Opening $key published $drafts", 0, changes)
+        }
+        assertEquals(0, changes)
+    }
+
+    @Test fun structureCellsKeepEqualWidthsForLettersAndLongLabelsAfterRebinding() = page { activity ->
+        val row = mutableListOf(
+            mutableMapOf<String, Any?>("type" to "AlphabetKey", "main" to "a"),
+            mutableMapOf<String, Any?>("type" to "MacroKey", "label" to "A long action name"),
+            mutableMapOf<String, Any?>("type" to "SpaceKey", "weight" to 0.6f))
+        val adapter = KeyboardLayoutAdapter(activity, listOf(row), NoOpListener)
+        val parent = android.widget.FrameLayout(activity)
+        val holder = adapter.onCreateViewHolder(parent, 0) as KeyboardLayoutAdapter.RowViewHolder
+        parent.addView(holder.itemView)
+        activity.setContentView(parent)
+        fun checkCells() {
+            adapter.onBindViewHolder(holder, 0)
+            parent.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST))
+            parent.layout(0, 0, parent.measuredWidth, parent.measuredHeight)
+            val cells = (0 until holder.keysFlow.childCount).map(holder.keysFlow::getChildAt)
+            assertEquals(1, cells.map { it.width }.distinct().size)
+            assertEquals(1, cells.map { it.height }.distinct().size)
+            assertTrue(cells.first().width > 0)
+        }
+        checkCells()
+        row.removeAt(0)
+        checkCells()
+        row.add(mutableMapOf("type" to "ReturnKey"))
+        checkCells()
+    }
+
+    @Test fun rowHeaderActionsDoNotOccupyOrHideEditableKeyCells() = page { activity ->
+        val rows = MutableList(3) { mutableListOf(mutableMapOf<String, Any?>("type" to "AlphabetKey", "main" to "a")) }
+        val adapter = KeyboardLayoutAdapter(activity, rows, NoOpListener)
+        val holder = adapter.onCreateViewHolder(android.widget.FrameLayout(activity), 0) as KeyboardLayoutAdapter.RowViewHolder
+        fun check(position: Int, up: Boolean, down: Boolean) {
+            adapter.onBindViewHolder(holder, position)
+            assertEquals(rows[position].size, holder.keysFlow.childCount)
+            assertEquals(View.VISIBLE, holder.addKeyButton.visibility)
+            assertEquals(if (up) View.VISIBLE else View.GONE, holder.moveUpButton.visibility)
+            assertEquals(if (down) View.VISIBLE else View.GONE, holder.moveDownButton.visibility)
+            for (i in rows[position].indices) assertEquals(View.VISIBLE, holder.keysFlow.getChildAt(i).visibility)
+        }
+        check(0, false, true)
+        check(1, true, true)
+        check(2, true, false)
+        rows.removeAt(2); rows.removeAt(1)
+        rows[0].clear()
+        check(0, false, false)
+        rows[0].add(mutableMapOf("type" to "AlphabetKey", "main" to "q"))
+        check(0, false, false)
+        rows.add(mutableListOf(mutableMapOf("type" to "AlphabetKey", "main" to "w")))
+        check(0, false, true)
+    }
+
+    @Test fun rowDragHighlightStaysOpaqueAndRestoresItsCardSurface() = page { activity ->
+        for (theme in listOf(R.style.Theme_FcitxSettings_Base_Light, R.style.Theme_FcitxSettings_Base_Dark)) {
+            val context = androidx.appcompat.view.ContextThemeWrapper(activity, theme)
+            val adapter = KeyboardLayoutAdapter(context, listOf(mutableListOf()), NoOpListener)
+            val holder = adapter.onCreateViewHolder(android.widget.FrameLayout(context), 0) as KeyboardLayoutAdapter.RowViewHolder
+            val card = holder.itemView as MaterialCardView
+            val originalBackground = card.cardBackgroundColor
+            val originalDrawable = card.background
+            val originalRadius = card.radius
+
+            holder.setDragging(true)
+            assertNotEquals(originalBackground.defaultColor, card.cardBackgroundColor.defaultColor)
+            // A translucent fill exposes the inset backing as a different-colored rectangle.
+            assertEquals(255, android.graphics.Color.alpha(card.cardBackgroundColor.defaultColor))
+            assertSame(originalDrawable, card.background)
+            assertEquals(originalRadius, card.radius, 0f)
+
+            holder.setDragging(false)
+            assertEquals(originalBackground, card.cardBackgroundColor)
+            assertSame(originalDrawable, card.background)
+            assertEquals(originalRadius, card.radius, 0f)
+        }
+    }
+
+    @Test fun aRecreatedFormAcceptsThePendingEventAndKeepsTypedContentAndColors() = page { activity ->
+        val args = options(mapOf("type" to "MacroKey", "label" to "Before", "weight" to 0.2f))
+        val form = KeyEditorForm(activity, args)
+        field(form, activity.getString(R.string.text_keyboard_layout_key_label)).setText("After")
+        val state = Bundle().also(form::saveState)
+        val recreated = KeyEditorForm(activity, args, state)
+        val steps = arrayListOf<Map<*, *>>(mapOf("type" to "text", "text" to "hello"))
+        recreated.acceptMacroResult(ActivityResult(Activity.RESULT_OK, Intent()
+            .putExtra(MacroEditorDialogFragment.EXTRA_TARGET_TOKEN, "swipeDown")
+            .putExtra(MacroEditorDialogFragment.EXTRA_MACRO_RESULT, steps)))
+        recreated.acceptColorResult(ThemeColorEditorActivity.EditorResult("textColor", -16711936))
+        val saved = recreated.validatedDraft(false)!!
+        assertEquals("After", saved["label"])
+        assertEquals(steps, (saved["swipeDown"] as Map<*, *>)["macro"])
+        assertEquals(-16711936, saved["textColor"])
+        assertEquals(0.2f, saved["weight"])
+    }
+
+    private fun splitCheckbox(root: ViewGroup): CheckBox = root.descendants.filterIsInstance<CheckBox>().single {
+        it.text == root.context.getString(R.string.text_keyboard_layout_key_split_after)
+    }
+
+    @Test fun splitBoundaryCanBeSetAndClearedForEveryKeyTypeAndRestoredAfterRecreation() = page { activity ->
+        for (type in KeyboardEditorUiBuilder.KEY_TYPES) {
+            val args = options(keyTypeFixture(type))
+            val form = KeyEditorForm(activity, args)
+            activity.setContentView(form.view)
+            val checkbox = splitCheckbox(form.view as ViewGroup)
+            assertTrue(checkbox.isShown)
+            assertFalse(checkbox.isChecked)
+            assertFalse(form.hasChanges())
+            checkbox.performClick()
+            assertTrue(form.hasChanges())
+            assertEquals(type, true, form.validatedDraft(false)!!["splitAfter"])
+            val recreated = KeyEditorForm(activity, args, Bundle().also(form::saveState))
+            val restoredCheckbox = splitCheckbox(recreated.view as ViewGroup)
+            assertTrue(restoredCheckbox.isChecked)
+            assertEquals(type, true, recreated.validatedDraft(false)!!["splitAfter"])
+            restoredCheckbox.performClick()
+            val result = recreated.validatedDraft(false)!!
+            assertFalse(type, result.containsKey("splitAfter"))
+            assertEquals(type, 22f, result["rowHeightPercent"])
+        }
+    }
+
+    @Test fun inlineSplitBoundaryImmediatelyUpdatesPreviewDraftAndSurvivesATypeChange() = page { activity ->
+        val inspector = KeyboardKeyInspector(activity)
+        val drafts = mutableListOf<Map<String, Any?>>()
+        inspector.onDraft = { drafts.add(it) }
+        inspector.bind(EditorKeyPosition(0, 0), mapOf("type" to "AlphabetKey", "main" to "a", "alt" to "A", "splitAfter" to true))
+        activity.setContentView(inspector)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(drafts.isEmpty())
+        splitCheckbox(inspector).performClick()
+        assertFalse(drafts.last().containsKey("splitAfter"))
+        splitCheckbox(inspector).performClick()
+        assertEquals(true, drafts.last()["splitAfter"])
+        val selector = inspector.descendants.filterIsInstance<Spinner>().single {
+            it.adapter.count == KeyboardEditorUiBuilder.KEY_TYPES.size
+        }
+        selector.setSelection(KeyboardEditorUiBuilder.KEY_TYPES.indexOf("SpaceKey"))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(splitCheckbox(inspector).isChecked)
+        assertTrue(inspector.validate())
+        assertEquals("SpaceKey", drafts.last()["type"])
+        assertEquals(true, drafts.last()["splitAfter"])
+        splitCheckbox(inspector).performClick()
+        assertFalse(drafts.last().containsKey("splitAfter"))
+    }
+
+    @Test fun composeOverrideCannotChangeTheBaseKeysSplitBoundary() = page { activity ->
+        val args = options(mapOf("type" to "AlphabetKey", "main" to "a", "alt" to "A", "splitAfter" to true))
+            .putExtra(KeyEditorForm.EXTRA_COMPOSE_OVERRIDE_EDITOR_MODE, true)
+        val form = KeyEditorForm(activity, args)
+        assertFalse((form.view as ViewGroup).descendants.filterIsInstance<CheckBox>().any {
+            it.text == activity.getString(R.string.text_keyboard_layout_key_split_after)
+        })
+        assertFalse(form.validatedDraft(false)!!.containsKey("splitAfter"))
+    }
+
+    @Test fun anExplicitIconSlotSurvivesTheSharedForm() = page { activity ->
+        val key = mapOf("type" to "MacroKey", "label" to "q", "weight" to 0.1f,
+            "iconSlot" to "keys.letter.q")
+        val result = KeyEditorForm(activity, options(key)).validatedDraft(false)
+        assertNotNull(result)
+        assertEquals("keys.letter.q", result!!["iconSlot"])
+    }
+
+    @Test fun everyKeyTypeCanSaveAllFourMacroActionsFromOneForm() = page { activity ->
+        val steps = arrayListOf<Map<*, *>>(mapOf("type" to "text", "text" to "test"))
+        val slots = listOf("tap", "swipeUp", "swipeDown", "longPress")
+        for (type in KeyboardEditorUiBuilder.KEY_TYPES) {
+            val args = options(keyTypeFixture(type))
+            var form = KeyEditorForm(activity, args)
+            for (slot in slots) {
+                form.acceptMacroResult(ActivityResult(Activity.RESULT_OK, Intent()
+                    .putExtra(MacroEditorDialogFragment.EXTRA_TARGET_TOKEN, slot)
+                    .putExtra(MacroEditorDialogFragment.EXTRA_MACRO_RESULT, steps)))
+            }
+            form = KeyEditorForm(activity, args, Bundle().also(form::saveState))
+            val saved = requireNotNull(form.validatedDraft(false))
+            for (slot in slots) assertEquals("$type $slot", steps, (saved[slot] as Map<*, *>)["macro"])
+        }
+    }
+
+    @Test fun legacyUppercaseMainOpensAsItsSentLetterAndEditedUppercaseIsExplicit() = page { activity ->
+        val form = KeyEditorForm(activity, options(mapOf(
+            "type" to "AlphabetKey", "main" to "Q", "alt" to "1", "displayText" to "Q W")))
+        val main = field(form, activity.getString(R.string.text_keyboard_layout_key_main))
+        assertEquals("q", main.text.toString())
+        field(form, activity.getString(R.string.text_keyboard_layout_key_display_text)).setText("")
+        val automatic = requireNotNull(form.validatedDraft(false))
+        assertEquals("q", automatic["main"])
+        assertFalse(automatic.containsKey("displayText"))
+        assertFalse(automatic.containsKey("literalMain"))
+
+        main.setText("Q")
+        val literal = requireNotNull(form.validatedDraft(false))
+        assertEquals("Q", literal["main"])
+        assertEquals(true, literal["literalMain"])
+        assertEquals("Q", field(KeyEditorForm(activity, options(literal)),
+            activity.getString(R.string.text_keyboard_layout_key_main)).text.toString())
+    }
+
+    @Test fun sharedKeyKeepsTheTapActionSeparateFromItsOrderedLetters() = page { activity ->
+        val args = options(mapOf("type" to SHARED_KEY_TYPE, "displayText" to "快捷"))
+        var launched: Intent? = null
+        val form = KeyEditorForm(activity, args, launchMacro = { launched = it })
+        activity.setContentView(form.view)
+        val letters = activity.getString(R.string.layout_editor_shared_letters)
+        val memberField = field(form, letters)
+        memberField.setText("C，A B")
+        assertNull(form.validatedDraft(false))
+        val title = activity.getString(R.string.layout_editor_shared_key_send)
+        val tapRow = (form.view as ViewGroup).descendants.filterIsInstance<LinearLayout>().single {
+            it.childCount == 3 && (it.getChildAt(0) as? TextView)?.text == title
+        }
+        tapRow.getChildAt(2).performClick()
+        assertEquals("tap", launched?.getStringExtra(MacroEditorDialogFragment.EXTRA_TARGET_TOKEN))
+
+        val recreated = KeyEditorForm(activity, args, Bundle().also(form::saveState))
+        val steps = arrayListOf<Map<*, *>>(
+            mapOf("type" to "tap", "keys" to listOf(mapOf("fcitx" to "2")))
+        )
+        recreated.acceptMacroResult(ActivityResult(Activity.RESULT_OK, Intent()
+            .putExtra(MacroEditorDialogFragment.EXTRA_TARGET_TOKEN, "tap")
+            .putExtra(MacroEditorDialogFragment.EXTRA_MACRO_RESULT, steps)))
+
+        val saved = requireNotNull(recreated.validatedDraft(false))
+        assertEquals("MacroKey", saved["type"])
+        assertEquals(listOf("c", "a", "b"), saved["sharedLetters"])
+        assertEquals("", saved["label"])
+        assertEquals("快捷", saved["displayText"])
+        assertEquals(steps, (saved["tap"] as Map<*, *>)["macro"])
+
+        val reopened = KeyEditorForm(activity, options(saved + ("altLabel" to "快捷动作")))
+        assertEquals("快捷动作", reopened.validatedDraft(false)?.get("altLabel"))
+        field(reopened, letters).setText("a A")
+        assertNull(reopened.validatedDraft(false))
+    }
+
+    /**
+     * 覆盖编辑器打开的只是「合成态覆盖」这层定义，父键的槽位根本不会传进来；
+     * 因此这里读到的 iconSlot 一定是覆盖键自己的，必须原样保存。
+     *
+     * 旧行为按「覆盖键不能继承父键槽位」的误判把它一并删掉，用户给覆盖态单独配的
+     * 图标切一次编辑器就丢。
+     */
+    @Test fun composeOverrideKeepsItsOwnIconSlot() = page { activity ->
+        val args = options(mapOf("type" to "MacroKey", "label" to "q", "iconSlot" to "keys.letter.q"))
+            .putExtra(KeyEditorForm.EXTRA_COMPOSE_OVERRIDE_EDITOR_MODE, true)
+        val result = KeyEditorForm(activity, args).validatedDraft(false)
+        assertNotNull(result)
+        assertEquals("keys.letter.q", result!!["iconSlot"])
+    }
+
+    /** 父键与它的合成态覆盖各有各的槽位：保存父键时两边都不能被改写成对方的。 */
+    @Test fun composeOverrideAndParentKeyKeepTheirOwnIconSlots() = page { activity ->
+        val key = mapOf(
+            "type" to "MacroKey", "label" to "q", "weight" to 0.1f,
+            "iconSlot" to "keys.letter.q",
+            "composeOverride" to mapOf(
+                "type" to "AlphabetKey", "main" to "a", "alt" to "A",
+                "iconSlot" to "keys.letter.a"
+            )
+        )
+        val result = KeyEditorForm(activity, options(key)).validatedDraft(false)
+        assertNotNull(result)
+        assertEquals("keys.letter.q", result!!["iconSlot"])
+        val override = result["composeOverride"] as Map<*, *>
+        assertEquals("keys.letter.a", override["iconSlot"])
+    }
+
+    /** 六位十六进制颜色在表单往返后仍是不透明的，不会变成 alpha=0 的透明色。 */
+    @Test fun hexColorLiteralKeepsItsAlphaThroughTheForm() = page { activity ->
+        val key = mapOf("type" to "MacroKey", "label" to "q", "backgroundColor" to "#5C6B89")
+        val result = KeyEditorForm(activity, options(key)).validatedDraft(false)
+        assertNotNull(result)
+        assertEquals(0xFF5C6B89.toInt(), result!!["backgroundColor"])
+    }
+
+    private object NoOpListener : KeyboardLayoutAdapter.Listener {
+        override fun onKeyClick(rowIndex: Int, keyIndex: Int) {}
+        override fun onAddKeyClick(rowIndex: Int) {}
+        override fun onDeleteRowClick(rowIndex: Int) {}
+        override fun onEditRowClick(rowIndex: Int) {}
+        override fun onMoveRowUpClick(rowIndex: Int) {}
+        override fun onMoveRowDownClick(rowIndex: Int) {}
+        override fun onAddRowClick() {}
+        override fun onRowPositionChanged(from: Int, to: Int) {}
+        override fun onRowDragEnded() {}
+        override fun onKeyPositionChanged(rowIndex: Int, from: Int, to: Int) {}
+        override fun onKeyDragEnded(rowIndex: Int) {}
+        override fun onKeyMovedAcrossRows(fromRow: Int, fromIndex: Int, toRow: Int, toIndex: Int) {}
+    }
+}
